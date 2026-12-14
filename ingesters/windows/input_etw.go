@@ -27,6 +27,8 @@ import (
 const (
 	etwRetryInterval = 30 * time.Second
 	etwStatsInterval = time.Minute
+
+	etwInteractivePrefix = `GravwellDebug-`
 )
 
 type etwStream struct {
@@ -76,6 +78,10 @@ func (e *etwInput) Start(ctx context.Context, rt *runtimeEnv, errs chan<- error)
 		}
 		e.procs = append(e.procs, proc)
 		st := &etwStream{name: name, params: c.Params(name), tag: tag, proc: proc}
+		if interactive {
+			// a debug run must not stop the running service's session of the same name
+			st.params.SessionName = etwInteractivePrefix + name
+		}
 		e.open(st, true)
 	}
 	e.wg.Add(1)
@@ -88,7 +94,7 @@ func (e *etwInput) Start(ctx context.Context, rt *runtimeEnv, errs chan<- error)
 // open starts the stream's session, placing it on the retry list if it fails
 // for a reason that may resolve itself.
 func (e *etwInput) open(st *etwStream, report bool) {
-	c, err := etw.NewConsumer(st.params, etw.ConsumerConfig{})
+	c, err := etw.NewConsumer(st.params)
 	if err != nil {
 		if errors.Is(err, etw.ErrRequiresPPL) {
 			// permanent for the life of the process, do not retry
@@ -103,9 +109,15 @@ func (e *etwInput) open(st *etwStream, report bool) {
 		e.mtx.Unlock()
 		return
 	}
+	e.mtx.Lock()
+	if e.ctx.Err() != nil {
+		// Close already ran, it will not see this session
+		e.mtx.Unlock()
+		c.Close()
+		return
+	}
 	st.consumer = c
 	st.lastLost = etw.Stats{}
-	e.mtx.Lock()
 	delete(e.retry, st.name)
 	e.live[st.name] = st
 	e.mtx.Unlock()
@@ -199,10 +211,16 @@ func (e *etwInput) reportStats() {
 			continue
 		}
 		if s.EventsLost > st.lastLost.EventsLost || s.RealTimeBuffersLost > st.lastLost.RealTimeBuffersLost {
-			lg.Warn("ETW session is losing events, consider increasing Buffer-Size-KB or Max-Buffers",
+			// buffers only absorb bursts; sustained loss means one side of the consumer is too slow
+			msg := "ETW session is losing events faster than they can be decoded; narrow it with Level, Match-Any-Keyword or Event-ID, or raise Buffer-Size-KB if the loss is only during bursts"
+			if s.Blocked > st.lastLost.Blocked {
+				msg = "ETW session is losing events because ingest cannot keep up; check indexer connectivity and Global Rate-Limit"
+			}
+			lg.Warn(msg,
 				log.KV("etw", st.name),
 				log.KV("events-lost", s.EventsLost-st.lastLost.EventsLost),
-				log.KV("realtime-buffers-lost", s.RealTimeBuffersLost-st.lastLost.RealTimeBuffersLost))
+				log.KV("realtime-buffers-lost", s.RealTimeBuffersLost-st.lastLost.RealTimeBuffersLost),
+				log.KV("events-waiting-on-ingest", s.Blocked-st.lastLost.Blocked))
 		}
 		st.lastLost = s
 	}
@@ -213,15 +231,15 @@ func (e *etwInput) Close() error {
 		e.cancel()
 	}
 	e.mtx.Lock()
-	live := make([]*etwStream, 0, len(e.live))
+	live := make([]*etw.Consumer, 0, len(e.live))
 	for _, st := range e.live {
-		live = append(live, st)
+		live = append(live, st.consumer)
 	}
 	e.mtx.Unlock()
 	var rerr error
-	for _, st := range live {
-		if err := st.consumer.Close(); err != nil {
-			rerr = fmt.Errorf("failed to close ETW session %s: %w", st.params.SessionName, err)
+	for _, c := range live {
+		if err := c.Close(); err != nil {
+			rerr = fmt.Errorf("failed to close ETW session %s: %w", c.Name(), err)
 		}
 	}
 	e.wg.Wait()

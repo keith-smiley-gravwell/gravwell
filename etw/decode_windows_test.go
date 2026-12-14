@@ -21,7 +21,7 @@ import (
 // they decode into readable JSON.
 func TestDecodeKernelProcess(t *testing.T) {
 	requireElevated(t)
-	c, err := NewConsumer(kernelProcessParams(`decode`), ConsumerConfig{})
+	c, err := NewConsumer(kernelProcessParams(`decode`))
 	if err != nil {
 		t.Fatal(err)
 	}

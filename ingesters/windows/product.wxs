@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <?if $(sys.BUILDARCH)="x86"?>
 <?define Program_Files="ProgramFilesFolder"?>
-<?elseif $(sys.BUILDARCH)="x64"?>
+<?elseif $(sys.BUILDARCH)="x64" or $(sys.BUILDARCH)="arm64"?>
 <?define Program_Files="ProgramFiles64Folder"?>
 <?else ?>
 <?error Unsupported value of sys.BUILDARCH=$(sys.BUILDARCH)?>
@@ -129,6 +129,10 @@
       <![CDATA[EXISTING_CONFIGCFG_PATH OR EXISTING_LEGACY_EVENTS_CFG OR EXISTING_LEGACY_FILEFOLLOW_CFG]]>
     </SetProperty>
 
+    <!-- ProgramData\gravwell holds ingest secrets: SYSTEM and Administrators only -->
+    <SetProperty Id="SecureProgramData" Value="&quot;[#file_gravwell_windows.exe]&quot; -secure-programdata" After="CostFinalize" />
+    <CustomAction Id="SecureProgramData" BinaryKey="WixCA" DllEntry="WixQuietExec" Execute="deferred" Return="check" Impersonate="no" />
+
     <!-- Merge legacy configs (runs before the legacy products are removed) -->
     <SetProperty Id="MigrateLegacyConfig" Value="&quot;[#file_gravwell_windows.exe]&quot; -migrate-config" After="CostFinalize" />
     <CustomAction Id="MigrateLegacyConfig" BinaryKey="WixCA" DllEntry="WixQuietExec" Execute="deferred" Return="check" Impersonate="no" />
@@ -163,7 +167,9 @@
 
     <InstallExecuteSequence>
       <!-- the service must not start before its configuration exists -->
-      <Custom Action="MigrateLegacyConfig" After="InstallFiles">NOT Installed AND NOT REMOVE AND NOT EXISTING_CONFIGCFG_PATH AND (EXISTING_LEGACY_EVENTS_CFG OR EXISTING_LEGACY_FILEFOLLOW_CFG)</Custom>
+      <!-- before any config with a secret is written -->
+      <Custom Action="SecureProgramData" After="InstallFiles">NOT REMOVE</Custom>
+      <Custom Action="MigrateLegacyConfig" After="SecureProgramData">NOT Installed AND NOT REMOVE AND NOT EXISTING_CONFIGCFG_PATH AND (EXISTING_LEGACY_EVENTS_CFG OR EXISTING_LEGACY_FILEFOLLOW_CFG)</Custom>
       <Custom Action="GenerateConfigCfgValues" After="MigrateLegacyConfig" />
       <Custom Action="GenerateConfigCfg" After="GenerateConfigCfgValues">NOT Installed AND NOT REMOVE AND HAVE_CONFIG = 0 AND CONFIGFILE = 0</Custom>
       <Custom Action="CopyConfig" After="GenerateConfigCfg">NOT Installed AND NOT REMOVE AND NOT CONFIGFILE = 0</Custom>

@@ -162,20 +162,15 @@ func ResolveKeywords(guid GUID, ks KeywordSpec, def uint64) (uint64, error) {
 	if ks.Mask == 0 && len(ks.Names) == 0 {
 		return def, nil
 	}
-	mask := ks.Mask
 	if len(ks.Names) == 0 {
-		return mask, nil
+		return ks.Mask, nil
 	}
 	kws, err := ProviderKeywords(guid)
 	if err != nil {
 		return 0, err
 	}
-	for _, n := range ks.Names {
-		v, ok := kws[strings.ToUpper(n)]
-		if !ok {
-			return 0, fmt.Errorf("%w %q is not declared by provider %s", ErrInvalidKeyword, n, guid)
-		}
-		mask |= v
+	if ks, err = ks.Resolve(kws, guid.String()); err != nil {
+		return 0, err
 	}
-	return mask, nil
+	return ks.Mask, nil
 }

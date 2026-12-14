@@ -1,0 +1,61 @@
+# Generate winget manifests for a published Gravwell Windows ingester MSI and,
+# optionally, submit them to microsoft/winget-pkgs.  Run it by hand after the
+# MSI has been uploaded to update.gravwell.io.
+name: winget
+permissions:
+  contents: read
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Ingester version, must match the MSI ProductVersion (e.g. 5.10.3)'
+        required: true
+      installer_url:
+        description: 'x64 MSI URL, default https://update.gravwell.io/archive/<version>/installers/gravwell_windows_<version>.msi'
+        required: false
+      arm64_installer_url:
+        description: 'arm64 MSI URL, default https://update.gravwell.io/archive/<version>/installers/gravwell_windows_<version>_arm64.msi'
+        required: false
+      submit:
+        description: 'Open a pull request against microsoft/winget-pkgs (needs the WINGET_TOKEN secret)'
+        type: boolean
+        default: false
+
+jobs:
+  manifest:
+    runs-on: windows-latest
+    steps:
+    - name: Checkout repo
+      uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+
+    - name: Generate manifests
+      id: gen
+      shell: pwsh
+      env:
+        VERSION: ${{ inputs.version }}
+        INSTALLER_URL: ${{ inputs.installer_url }}
+        ARM64_INSTALLER_URL: ${{ inputs.arm64_installer_url }}
+      run: |
+        $a = @{ Version = $env:VERSION; OutDir = "$env:RUNNER_TEMP\manifests" }
+        if ($env:INSTALLER_URL) { $a.Url = $env:INSTALLER_URL }
+        if ($env:ARM64_INSTALLER_URL) { $a.Arm64Url = $env:ARM64_INSTALLER_URL }
+        $dir = .\ingesters\windows\winget.ps1 @a
+        "dir=$dir" >> $env:GITHUB_OUTPUT
+
+    - name: Upload manifests
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: winget-manifests-${{ inputs.version }}
+        path: ${{ steps.gen.outputs.dir }}
+
+    - name: Submit to winget-pkgs
+      if: ${{ inputs.submit }}
+      shell: pwsh
+      env:
+        WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        MANIFEST_DIR: ${{ steps.gen.outputs.dir }}
+      run: |
+        if (-not $env:WINGET_TOKEN) { throw "WINGET_TOKEN secret is not set" }
+        Invoke-WebRequest https://aka.ms/wingetcreate/latest -OutFile wingetcreate.exe
+        .\wingetcreate.exe submit --token $env:WINGET_TOKEN $env:MANIFEST_DIR

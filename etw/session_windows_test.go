@@ -80,7 +80,7 @@ func TestSessionLifecycle(t *testing.T) {
 	}
 	_ = stale // intentionally not closed
 
-	c, err := NewConsumer(sp, ConsumerConfig{})
+	c, err := NewConsumer(sp)
 	if err != nil {
 		t.Fatalf("consumer should replace the stale session: %v", err)
 	}
@@ -125,7 +125,7 @@ func TestSensitiveProviderRejected(t *testing.T) {
 	if protectionSatisfiesPPL(lvl) {
 		t.Skip("test process is protected")
 	}
-	if _, err := NewConsumer(sp, ConsumerConfig{}); !errors.Is(err, ErrRequiresPPL) {
+	if _, err := NewConsumer(sp); !errors.Is(err, ErrRequiresPPL) {
 		t.Fatalf("expected ErrRequiresPPL, got %v", err)
 	}
 }

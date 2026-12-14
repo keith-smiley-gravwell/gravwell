@@ -297,6 +297,73 @@ jobs:
     - name: Final status
       run: echo "Status is ${{ job.status }} 🚀"
 
+  windows-tests:
+    # struct layout checks and live ETW tests only run on Windows (runners are elevated)
+    runs-on: windows-latest
+    steps:
+    - name: Checkout repo
+      uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+
+    - name: Set up Go
+      uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c # v6.4.0
+      with:
+        go-version-file: 'go.mod'
+        cache: false
+
+    - name: Windows tests
+      run: go test ./etw/... ./ingesters/windows/...
+
+  windows-msi:
+    # builds the Windows ingester MSI with build.bat (WiX v3) and keeps it as an artifact
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        arch: [amd64, arm64]
+    steps:
+    - name: Checkout repo
+      uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+
+    - name: Set up Go
+      uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c # v6.4.0
+      with:
+        go-version-file: 'go.mod'
+        cache: false
+
+    - name: Install WiX 3.14.1
+      shell: pwsh
+      run: |
+        $zip = "$env:RUNNER_TEMP\wix.zip"
+        Invoke-WebRequest https://github.com/wixtoolset/wix3/releases/download/wix3141rtm/wix314-binaries.zip -OutFile $zip
+        if ((Get-FileHash -Algorithm SHA256 $zip).Hash -ne '6AC824E1642D6F7277D0ED7EA09411A508F6116BA6FAE0AA5F2C7DAA2FF43D31') { throw 'WiX download hash mismatch' }
+        Expand-Archive $zip "$env:RUNNER_TEMP\wix\bin"
+        "wix=$env:RUNNER_TEMP\wix" >> $env:GITHUB_ENV
+
+    - name: Placeholder icon
+      # gravwell.ico is not in the repo; CI MSIs get a plain icon unless it is committed
+      shell: powershell
+      working-directory: ingesters/windows
+      run: |
+        if (-not (Test-Path gravwell.ico)) {
+          Add-Type -AssemblyName System.Drawing
+          $bmp = New-Object System.Drawing.Bitmap 32, 32
+          [System.Drawing.Graphics]::FromImage($bmp).Clear([System.Drawing.Color]::SteelBlue)
+          $fs = [IO.File]::Create("$PWD\gravwell.ico")
+          [System.Drawing.Icon]::FromHandle($bmp.GetHicon()).Save($fs)
+          $fs.Close()
+        }
+
+    - name: Build MSI
+      shell: cmd
+      working-directory: ingesters/windows
+      run: build.bat ${{ matrix.arch }}
+
+    - name: Upload MSI
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: gravwell-windows-msi-${{ matrix.arch }}
+        path: ingesters/windows/gravwell_windows_*.msi
+        if-no-files-found: error
+
   e2e-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 30

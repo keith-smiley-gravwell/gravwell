@@ -28,11 +28,9 @@ const (
 // Stats are the session counters reported by ETW.
 type Stats struct {
 	EventsLost          uint32
-	BuffersWritten      uint32
-	LogBuffersLost      uint32
 	RealTimeBuffersLost uint32
-	NumberOfBuffers     uint32
-	FreeBuffers         uint32
+	// Blocked counts events that waited because the reader of Events was behind
+	Blocked uint64
 }
 
 // session is a real-time ETW trace session (the controller side).
@@ -70,8 +68,6 @@ func startSession(sp SessionParams) (*session, error) {
 		props.Wnode.ClientContext = 1 // QPC timestamps, converted to FILETIME by the consumer
 		props.LogFileMode = eventTraceRealTimeMode
 		props.BufferSize = sp.BufferSizeKB
-		props.MinimumBuffers = sp.MinBuffers
-		props.MaximumBuffers = sp.MaxBuffers
 		props.FlushTimer = defaultFlushTimerSec
 		err = startTrace(&s.handle, namePtr, props)
 		runtime.KeepAlive(buf)
@@ -135,11 +131,7 @@ func (s *session) stats() (st Stats, err error) {
 	}
 	st = Stats{
 		EventsLost:          props.EventsLost,
-		BuffersWritten:      props.BuffersWritten,
-		LogBuffersLost:      props.LogBuffersLost,
 		RealTimeBuffersLost: props.RealTimeBuffersLost,
-		NumberOfBuffers:     props.NumberOfBuffers,
-		FreeBuffers:         props.FreeBuffers,
 	}
 	runtime.KeepAlive(buf)
 	return

@@ -22,7 +22,5 @@ type SessionParams struct {
 	Name         string // config name, used for logging
 	SessionName  string // ETW session name
 	BufferSizeKB uint32
-	MinBuffers   uint32
-	MaxBuffers   uint32
 	Providers    []ProviderParams
 }

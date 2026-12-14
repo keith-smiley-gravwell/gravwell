@@ -16,8 +16,13 @@ The Gravwell Windows ingester runs as a single Windows service
 | Config | `C:\ProgramData\gravwell\windows\windows.cfg` (overlays in `windows.conf.d\*.conf`) |
 | Event log bookmark | `C:\ProgramData\gravwell\windows\bookmark` |
 | File follower state | `C:\ProgramData\gravwell\windows\file_follow.state` |
+| Permissions | `C:\ProgramData\gravwell` and everything below it: SYSTEM and Administrators only, owned by Administrators. Set by the installer and re-applied each time the service starts. This covers every Gravwell ingester sharing that directory, so any that run as a non-administrator account lose access. |
+| Service log | Windows Application log, source `GravwellWindows`. Every line that passes `Log-Level` is written: errors and warnings with their event types, info as event ID 1 and debug as event ID 2. |
 
 See [windows.cfg](windows.cfg) for an annotated example.
+
+`Ignore-Timestamps` in `[Global]` applies to `[EventChannel]` and `[ETW]`
+sections only. `[Follower]` sections use their own `Ignore-Timestamps`.
 
 ## Migrating from the legacy ingesters
 
@@ -49,17 +54,19 @@ gravwell_windows.exe -migrate-config
 
 ## ETW
 
-Each `[ETW "name"]` section is one real-time session named `Gravwell-<name>`,
-unless `Session-Name` is set.
+Each `[ETW "name"]` section is one real-time session named `Gravwell-<name>`
+(`GravwellDebug-<name>` when run interactively with `-v`, so a debug run never
+stops the service's sessions).
 
 | Parameter | Description |
 |---|---|
 | `Tag-Name` | Tag for the session's events. |
-| `Provider` | Registered provider name or `{GUID}`, repeatable. TraceLogging providers must be given by GUID. |
+| `Provider` | Registered provider name or `{GUID}`, repeatable. TraceLogging providers must be given by GUID. A section needs `Provider`, `Provider-XML` or both. |
+| `Provider-XML` | Path to an instrumentation manifest (`<instrumentationManifest>` XML, as used by mc.exe and published by projects such as etw-providers-docs), repeatable. Relative paths are resolved against the directory of the main config file, including in `windows.conf.d` overlays. Every provider in the file is enabled by its GUID. With a single provider, keyword names and `Event-ID` event symbols (e.g. `ProcessStart`) are resolved from the file at startup, so the provider need not be registered on the host. Events are still decoded with the host's registered schema. |
 | `Level` | `critical`, `error`, `warning`, `information`, `verbose` (default) or `0`-`255`. |
-| `Match-Any-Keyword` / `Match-All-Keyword` | Numeric masks or manifest keyword names, repeatable. Names require a single `Provider`. If unset, any-keyword defaults to all keywords. |
-| `Event-ID` | IDs to accept, e.g. `1`, `1-10`, `4688,4689`. At most 64; filtered by ETW in the kernel. |
-| `Buffer-Size-KB`, `Min-Buffers`, `Max-Buffers` | Session buffer tuning. Lost-event counters are logged every minute when they grow. |
+| `Match-Any-Keyword` / `Match-All-Keyword` | Numeric masks or manifest keyword names, repeatable. Names require a single provider. If unset, any-keyword defaults to all keywords. |
+| `Event-ID` | IDs to accept, e.g. `1`, `1-10`, `4688,4689`, or event symbols when the only provider comes from `Provider-XML`. At most 64; filtered by ETW in the kernel. |
+| `Buffer-Size-KB` | Session buffer size in KB (4-16384, default 64). Larger buffers only absorb bursts. Lost-event counters are logged every minute when they grow, with the likely cause: ingest too slow (check the indexer and `Rate-Limit`) or more events than can be decoded (narrow `Level`, keywords or `Event-ID`). |
 | `Preprocessor` | Preprocessors to apply. |
 
 Sessions that fail to start, or are stopped externally, are retried every 30
@@ -113,20 +120,37 @@ antimalware protected process light. See
 ## Building
 
 ```bat
-REM gravwell.ico must be present in this directory
+REM gravwell.ico (a real ICO, it is also embedded as the exe icon) must be present in this directory
 build.bat
+REM or, for Windows on ARM: gravwell_windows_<version>_arm64.msi
+build.bat arm64
 ```
 
 The Go code builds on any platform with
-`GOOS=windows GOARCH=amd64 go build ./ingesters/windows`. ETW support needs
-64-bit Windows; amd64 is the supported build.
+`GOOS=windows GOARCH=amd64 go build ./ingesters/windows` (or `GOARCH=arm64`).
+ETW support needs 64-bit Windows, so amd64 and arm64 are the supported builds.
+
+## winget
+
+After the x64 and arm64 MSIs are uploaded to `update.gravwell.io`, run the
+**winget** GitHub workflow with the version. It downloads both MSIs, generates the manifests with
+[winget.ps1](winget.ps1), and uploads them as a build artifact. Tick
+**submit** to open a pull request against `microsoft/winget-pkgs`; this needs
+a `WINGET_TOKEN` secret, a GitHub token with `public_repo` scope.
+
+A silent winget install writes the default config, so pass the real settings:
+
+```bat
+winget install Gravwell.WindowsIngester --override "/qn CONFIG_INGEST_SECRET=<secret> CONFIG_CLEARTEXT_BACKEND_TARGET=<indexer>:4023"
+```
 
 ## Command line
 
 | Flag | Description |
 |---|---|
 | `-v` | Run interactively and log to stdout. |
-| `-config-file-override <path>` | Use another config file. Overlays are then only loaded from `-config-overlays`. |
+| `-config-file-override <path>` | Use another config file. Overlays from `windows.conf.d` are not loaded when this is set. |
 | `-dump-state` | Print the file follower state and exit. |
 | `-migrate-config` | Merge the legacy configs and exit. |
 | `-install-elam <driver>`, `-set-protected` | Used by PPL-capable installers. |
+| `-secure-programdata` | Restrict `C:\ProgramData\gravwell` and everything in it to SYSTEM and Administrators, then exit. Run by the installer. |

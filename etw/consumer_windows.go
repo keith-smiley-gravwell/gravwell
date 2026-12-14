@@ -44,14 +44,6 @@ func eventRecordCallback(r *eventRecord) uintptr {
 	return 0
 }
 
-// ConsumerConfig controls a Consumer.
-type ConsumerConfig struct {
-	// EventBuffer is the depth of the decoded event channel.
-	EventBuffer int
-	// Protection is used to gate sensitive providers, nil uses the current process.
-	Protection ProtectionChecker
-}
-
 // Consumer owns a real-time ETW session and delivers decoded events.
 type Consumer struct {
 	params  SessionParams
@@ -66,19 +58,16 @@ type Consumer struct {
 
 	closeOnce sync.Once
 	started   atomic.Bool
+	blocked   atomic.Uint64
 }
 
 // NewConsumer starts the session, enables its providers and opens it for
 // real-time consumption.  Call Start to begin delivering events.
-func NewConsumer(sp SessionParams, cc ConsumerConfig) (c *Consumer, err error) {
+func NewConsumer(sp SessionParams) (c *Consumer, err error) {
 	if len(sp.Providers) == 0 {
 		return nil, errors.New("no providers specified")
 	}
-	pc := cc.Protection
-	if pc == nil {
-		pc = CurrentProcess{}
-	}
-	if err = CheckSensitive(sp, pc); err != nil {
+	if err = CheckSensitive(sp, CurrentProcess{}); err != nil {
 		return nil, err
 	}
 	// resolve everything before creating any system state
@@ -122,15 +111,11 @@ func NewConsumer(sp SessionParams, cc ConsumerConfig) (c *Consumer, err error) {
 		}
 	}
 
-	bufSize := cc.EventBuffer
-	if bufSize <= 0 {
-		bufSize = defaultEventBuffer
-	}
 	c = &Consumer{
 		params:  sp,
 		sess:    sess,
 		dec:     newDecoder(),
-		out:     make(chan *Event, bufSize),
+		out:     make(chan *Event, defaultEventBuffer),
 		closing: make(chan struct{}),
 		done:    make(chan struct{}),
 	}
@@ -189,7 +174,11 @@ func (c *Consumer) Err() error { return c.err }
 func (c *Consumer) Name() string { return c.params.SessionName }
 
 // Stats returns the session counters.
-func (c *Consumer) Stats() (Stats, error) { return c.sess.stats() }
+func (c *Consumer) Stats() (s Stats, err error) {
+	s, err = c.sess.stats()
+	s.Blocked = c.blocked.Load()
+	return
+}
 
 func (c *Consumer) handle(r *eventRecord) {
 	select {
@@ -198,7 +187,13 @@ func (c *Consumer) handle(r *eventRecord) {
 	default:
 	}
 	ev := c.safeDecode(r)
+	select {
+	case c.out <- ev:
+		return
+	default:
+	}
 	// block to apply back pressure, ETW counts what it has to drop
+	c.blocked.Add(1)
 	select {
 	case c.out <- ev:
 	case <-c.closing:

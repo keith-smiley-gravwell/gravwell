@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"sort"
+	"strings"
 
 	"github.com/gravwell/gravwell/v3/ingest/attach"
 	"github.com/gravwell/gravwell/v3/ingest/config"
@@ -81,6 +82,18 @@ func GetConfig(path, overlayPath string) (*Config, error) {
 		return nil, err
 	} else if err = config.LoadConfigOverlays(&c, overlayPath); err != nil {
 		return nil, err
+	}
+	// overlays are merged into c, so their relative paths also resolve against the main config
+	dir := filepath.Dir(path)
+	for _, e := range c.ETW {
+		if e == nil {
+			continue
+		}
+		for i, p := range e.Provider_XML {
+			if p = strings.TrimSpace(p); p != `` && !filepath.IsAbs(p) {
+				e.Provider_XML[i] = filepath.Join(dir, p)
+			}
+		}
 	}
 	if err := c.Verify(); err != nil {
 		return nil, err

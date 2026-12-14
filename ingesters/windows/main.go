@@ -39,19 +39,20 @@ import (
 )
 
 var (
-	configOverride  = flag.String("config-file-override", "", "Override location for configuration file")
-	overlayOverride = flag.String("config-overlays", "", "Override location for configuration overlay directory")
-	verboseF        = flag.Bool("v", false, "Verbose mode, do not run as a service and output status to stdout")
-	ver             = flag.Bool("version", false, "Print the version information and exit")
-	dumpState       = flag.Bool("dump-state", false, "Dump the file follower state file in a human format and exit")
-	migrate         = flag.Bool("migrate-config", false, "Merge the legacy Windows Events and File Follow configs into the unified config and exit")
-	installELAM     = flag.String("install-elam", "", "Install the ELAM certificate information from the given driver and exit")
-	setProtected    = flag.Bool("set-protected", false, "Configure the service to launch as an antimalware protected process light and exit")
+	configOverride = flag.String("config-file-override", "", "Override location for configuration file")
+	verboseF       = flag.Bool("v", false, "Verbose mode, do not run as a service and output status to stdout")
+	ver            = flag.Bool("version", false, "Print the version information and exit")
+	dumpState      = flag.Bool("dump-state", false, "Dump the file follower state file in a human format and exit")
+	migrate        = flag.Bool("migrate-config", false, "Merge the legacy Windows Events and File Follow configs into the unified config and exit")
+	installELAM    = flag.String("install-elam", "", "Install the ELAM certificate information from the given driver and exit")
+	setProtected   = flag.Bool("set-protected", false, "Configure the service to launch as an antimalware protected process light and exit")
+	secureData     = flag.Bool("secure-programdata", false, "Restrict %PROGRAMDATA%\\gravwell and everything in it to SYSTEM and Administrators and exit")
 
-	confLoc    string
-	overlayLoc string
-	debugOn    bool
-	lg         *log.Logger
+	confLoc     string
+	overlayLoc  string
+	debugOn     bool
+	interactive bool // not running under the service control manager
+	lg          *log.Logger
 )
 
 func main() {
@@ -70,7 +71,7 @@ func main() {
 			os.Exit(-1)
 		}
 	}
-	if overlayLoc = *overlayOverride; overlayLoc == `` && *configOverride == `` {
+	if *configOverride == `` {
 		if overlayLoc, err = wincfg.ProgramDataPath(wincfg.DefaultConfigOverlayPath); err != nil {
 			fmt.Fprintf(os.Stderr, "Failed to get config overlay path: %v\n", err)
 			os.Exit(-1)
@@ -85,6 +86,8 @@ func main() {
 		os.Exit(runInstallELAM(*installELAM))
 	case *setProtected:
 		os.Exit(runSetProtected())
+	case *secureData:
+		os.Exit(runSecureProgramData())
 	}
 
 	validate.ValidateIngesterConfig(wincfg.GetConfig, confLoc, overlayLoc)
@@ -94,6 +97,7 @@ func main() {
 		fmt.Fprintf(os.Stderr, "Failed to get interactive session status: %v\n", err)
 		return
 	}
+	interactive = !isService
 	if isService {
 		e, err := eventlog.Open(wincfg.ServiceName)
 		if err != nil {
@@ -105,6 +109,14 @@ func main() {
 		lg = log.New(os.Stdout)
 	}
 	lg.SetAppname(wincfg.AppName)
+	if isService {
+		// repair permissions loosened since install; runtime files inherit from the root
+		if dir, err := gravwellProgramData(); err != nil {
+			lg.Warn("failed to find ProgramData", log.KVErr(err))
+		} else if err = lockDir(dir); err != nil {
+			lg.Warn("failed to restrict ProgramData to administrators", log.KV("path", dir), log.KVErr(err))
+		}
+	}
 
 	cfg, err := wincfg.GetConfig(confLoc, overlayLoc)
 	if err != nil {
@@ -229,11 +241,11 @@ type levelLogger struct {
 }
 
 func (l levelLogger) WriteLog(lvl log.Level, ts time.Time, msg, rawMsg string) error {
+	// the Logger has already applied Log-Level, so every line it hands over is written
 	switch lvl {
 	case log.DEBUG:
-		if debugOn {
-			fmt.Fprintln(os.Stdout, rawMsg)
-		}
+		// the event log has no debug type, a separate event ID keeps them filterable
+		return l.elog.Info(2, rawMsg)
 	case log.INFO:
 		return l.elog.Info(1, rawMsg)
 	case log.WARN:

@@ -103,6 +103,20 @@ func ParseKeywords(vals []string) (ks KeywordSpec, err error) {
 	return
 }
 
+// Resolve moves the keyword names into Mask using a name -> mask table with
+// upper-cased keys.  who names the provider in errors.
+func (ks KeywordSpec) Resolve(table map[string]uint64, who string) (KeywordSpec, error) {
+	for _, n := range ks.Names {
+		v, ok := table[strings.ToUpper(n)]
+		if !ok {
+			return ks, fmt.Errorf("%w %q is not declared by provider %s", ErrInvalidKeyword, n, who)
+		}
+		ks.Mask |= v
+	}
+	ks.Names = nil
+	return ks, nil
+}
+
 func validKeywordName(v string) bool {
 	if v == `` {
 		return false
