@@ -143,8 +143,9 @@
     <CustomAction Id="PurgeConfig" BinaryKey="WixCA" DllEntry="WixQuietExec" Execute="deferred" Return="ignore" Impersonate="no" />
 
     <!-- Generate config file (only new installations without any existing config) -->
-    <Binary Id="createConfigFile.vbs" SourceFile="createConfigFile.vbs" />
-    <CustomAction Id="GenerateConfigCfg" VBScriptCall="" BinaryKey="createConfigFile.vbs" Return="check" Execute="deferred" Impersonate="no" />
+    <Binary Id="createConfigFile.js" SourceFile="createConfigFile.js" />
+    <!-- HideTarget keeps the ingest secret out of the install log -->
+    <CustomAction Id="GenerateConfigCfg" JScriptCall="CreateConfigFile" BinaryKey="createConfigFile.js" Return="check" Execute="deferred" Impersonate="no" HideTarget="yes" />
     <!-- Secret must be last since it can potentially include the separator (illegal for other values) -->
     <CustomAction Property="GenerateConfigCfg" Id="GenerateConfigCfgValues" Value="[CONFIGDIR]|[CONFIG_LOG_LEVEL]|[CONFIG_CLEARTEXT_BACKEND_TARGET]|[CONFIG_ENABLE_SYSMON]|[CONFIG_ENABLE_FORWARDED]|[CONFIG_ENABLE_FOLLOWER]|[CONFIG_TAG_NAME]|[CONFIG_FILE_FILTER]|[CONFIG_WATCHED_DIRECTORY]|[CONFIG_INGEST_SECRET]" />
 
@@ -156,14 +157,14 @@
     <CustomAction Id="SetProtected" BinaryKey="WixCA" DllEntry="WixQuietExec" Execute="deferred" Return="check" Impersonate="no" />
 <?endif?>
 
-    <Binary Id="customActions.vbs" SourceFile="customActions.vbs" />
+    <Binary Id="customActions.js" SourceFile="customActions.js" />
     <Property Id="UninstallQuestion_Message" Value="!(loc.UninstallQuestion_Message)" />
     <Property Id="UninstallQuestion_Title" Value="!(loc.UninstallQuestion_Title)" />
-    <CustomAction Id="QueryPurgeProgramData" VBScriptCall="QueryPurgeProgramData" BinaryKey="customActions.vbs" Return="check" Execute="immediate" />
-    <CustomAction Id="Validate_CONFIG_INGEST_SECRET" VBScriptCall="Validate_CONFIG_INGEST_SECRET" BinaryKey="customActions.vbs" />
-    <CustomAction Id="Validate_CONFIG_CLEARTEXT_BACKEND_TARGET" VBScriptCall="Validate_CONFIG_CLEARTEXT_BACKEND_TARGET" BinaryKey="customActions.vbs" />
-    <CustomAction Id="Validate_CONFIG_WATCHER" VBScriptCall="Validate_CONFIG_WATCHER" BinaryKey="customActions.vbs" />
-    <CustomAction Id="Select_WATCHED_DIRECTORY" VBScriptCall="Select_WATCHED_DIRECTORY" BinaryKey="customActions.vbs" />
+    <CustomAction Id="QueryPurgeProgramData" JScriptCall="QueryPurgeProgramData" BinaryKey="customActions.js" Return="check" Execute="immediate" />
+    <CustomAction Id="Validate_CONFIG_INGEST_SECRET" JScriptCall="Validate_CONFIG_INGEST_SECRET" BinaryKey="customActions.js" />
+    <CustomAction Id="Validate_CONFIG_CLEARTEXT_BACKEND_TARGET" JScriptCall="Validate_CONFIG_CLEARTEXT_BACKEND_TARGET" BinaryKey="customActions.js" />
+    <CustomAction Id="Validate_CONFIG_WATCHER" JScriptCall="Validate_CONFIG_WATCHER" BinaryKey="customActions.js" />
+    <CustomAction Id="Select_WATCHED_DIRECTORY" JScriptCall="Select_WATCHED_DIRECTORY" BinaryKey="customActions.js" />
 
     <InstallExecuteSequence>
       <!-- the service must not start before its configuration exists -->

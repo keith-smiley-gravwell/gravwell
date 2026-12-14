@@ -11,6 +11,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -83,9 +84,16 @@ func lockDir(root string) error {
 	if err = setSecurity(root, rootFinal, owner, dacl, windows.PROTECTED_DACL_SECURITY_INFORMATION); err != nil {
 		return err
 	}
-	empty, err := windows.ACLFromEntries(nil, nil)
+	// an empty but present DACL; ACLFromEntries(nil, nil) returns no ACL at all and panics
+	esd, err := windows.SecurityDescriptorFromString(`D:`)
 	if err != nil {
 		return err
+	}
+	empty, _, err := esd.DACL()
+	if err != nil {
+		return err
+	} else if empty == nil {
+		return errors.New("empty DACL is NULL") // a NULL DACL would grant everyone access
 	}
 	inside := rootFinal + `\`
 	return filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
