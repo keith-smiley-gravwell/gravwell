@@ -144,6 +144,35 @@ A silent winget install writes the default config, so pass the real settings:
 winget install Gravwell.WindowsIngester --override "/qn CONFIG_INGEST_SECRET=<secret> CONFIG_CLEARTEXT_BACKEND_TARGET=<indexer>:4023"
 ```
 
+The installer's configuration pages set these properties, which can also
+be passed to `msiexec`. Checkboxes are on when set to `Checked` and off when set
+to `""`. They only apply to a new install with no existing or legacy config.
+
+| Property | Default | `windows.cfg` setting |
+|---|---|---|
+| `CONFIG_INGEST_SECRET` | `IngestSecrets` | `Ingest-Secret` |
+| `CONFIG_CLEARTEXT_BACKEND_TARGET` | `127.0.1.1:4023` | `Cleartext-Backend-Target`, comma separated |
+| `CONFIG_ENCRYPTED_BACKEND_TARGET` | | `Encrypted-Backend-Target`, comma separated |
+| `CONFIG_INSECURE_SKIP_TLS_VERIFY` | off | `Insecure-Skip-TLS-Verify` |
+| `CONFIG_CONNECTION_TIMEOUT` | `0` | `Connection-Timeout` |
+| `CONFIG_LOG_LEVEL` | `INFO` | `Log-Level` |
+| `CONFIG_ENABLE_CACHE`, `CONFIG_MAX_INGEST_CACHE` | off, `1024` | `Ingest-Cache-Path`, `Max-Ingest-Cache` |
+| `CONFIG_ENABLE_<CHANNEL>` for `SYSTEM`, `APPLICATION`, `SECURITY`, `SETUP` | on | `[EventChannel]` for that channel |
+| `CONFIG_ENABLE_FORWARDED`, `CONFIG_ENABLE_SYSMON` | off | `[EventChannel "forwarded events"]`, `[EventChannel "sysmon"]` |
+| `CONFIG_<CHANNEL>_TAG_NAME` for each channel above | `windows`, Sysmon `sysmon` | that channel's `Tag-Name` |
+| `CONFIG_ENABLE_ETW` | off | `[ETW "installer"]` |
+| `CONFIG_ETW_PROVIDERS` | `Microsoft-Windows-Kernel-Process` | its `Provider`, comma separated |
+| `CONFIG_ETW_TAG_NAME`, `CONFIG_ETW_LEVEL` | `etw`, `information` | its `Tag-Name`, `Level` |
+| `CONFIG_ETW_KEYWORDS` | `0x10` | its `Match-Any-Keyword`, comma separated |
+| `CONFIG_ETW_EVENT_IDS` | | its `Event-ID` |
+| `CONFIG_ENABLE_FOLLOWER` | off | `[Follower "installer"]` |
+| `CONFIG_WATCHED_DIRECTORY`, `CONFIG_FILE_FILTER`, `CONFIG_TAG_NAME` | | its `Base-Directory`, `File-Filter`, `Tag-Name` |
+| `CONFIG_ASSUME_LOCAL_TIMEZONE` | on | its `Assume-Local-Timezone` |
+| `CONFIG_MAX_FILES_WATCHED` | `64` | `Max-Files-Watched` |
+
+Anything else (more ETW sessions, other channels, filters) goes in a file in
+`C:\ProgramData\gravwell\windows\windows.conf.d` or an edited `windows.cfg`.
+
 ## Command line
 
 | Flag | Description |

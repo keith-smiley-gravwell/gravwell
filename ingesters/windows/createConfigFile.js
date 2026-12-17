@@ -1,72 +1,77 @@
 // Writes windows.cfg for a new installation.  Deferred custom action; its
-// CustomActionData is:
-//   CONFIGDIR|LOG_LEVEL|BACKEND_TARGET|ENABLE_SYSMON|ENABLE_FORWARDED|ENABLE_FOLLOWER|TAG_NAME|FILE_FILTER|WATCHED_DIRECTORY|INGEST_SECRET
-// The secret is last because it may contain the separator.
+// CustomActionData is the | separated values named in FIELDS, in that order,
+// then the ingest secret.  The secret is last because it may contain the separator.
+
+var FIELDS = ["configDir", "logLevel", "cleartext", "encrypted", "skipTLS", "timeout", "cache", "maxCache", "maxFiles",
+  "system", "systemTag", "application", "applicationTag", "security", "securityTag",
+  "setup", "setupTag", "forwarded", "forwardedTag", "sysmon", "sysmonTag",
+  "follower", "watchedDir", "fileFilter", "fileTag", "localTZ",
+  "etw", "etwProviders", "etwTag", "etwLevel", "etwKeywords", "etwEventIDs"];
 
 function CreateConfigFile() {
-  var NUM_FIXED = 9, BT = "`";
-  var params = String(Session.Property("CustomActionData"));
-  var p = params.split("|");
-  if (p.length < NUM_FIXED + 1) {
+  var BT = "`";
+  var p = String(Session.Property("CustomActionData")).split("|");
+  if (p.length < FIELDS.length + 1) {
     throw new Error("malformed installer parameters");
   }
-  var configDir = p[0], logLevel = p[1], backend = p[2], enableSysmon = p[3], enableForwarded = p[4],
-    enableFollower = p[5], tagName = p[6], fileFilter = p[7], watchedDir = p[8];
+  var c = {};
+  for (var i = 0; i < FIELDS.length; i++) {
+    c[FIELDS[i]] = p[i];
+  }
   // everything after the fixed values, separators included
-  var secret = p.slice(NUM_FIXED).join("|");
+  var secret = p.slice(FIELDS.length).join("|");
+  function on(name) { return c[name] == "Checked"; }
 
   var lines = [];
   function W(s) { lines.push(s === undefined ? "" : s); }
+  // one line per comma separated value
+  function each(key, list, quote) {
+    var t = list.split(",");
+    for (var i = 0; i < t.length; i++) {
+      var v = t[i].replace(/^\s+|\s+$/g, "");
+      if (v != "") {
+        W(key + "=" + quote + v + quote);
+      }
+    }
+  }
+  function channel(name, tag, ch) {
+    W("[EventChannel \"" + name + "\"]");
+    W("\tTag-Name=" + tag);
+    W("\tChannel=\"" + ch + "\"");
+    W();
+  }
 
   W("[Global]");
   W("Ingest-Secret = " + BT + secret + BT);
-  W("Connection-Timeout = 0");
-  W("Insecure-Skip-TLS-Verify = true");
+  W("Connection-Timeout = " + c.timeout);
+  W("Insecure-Skip-TLS-Verify = " + (on("skipTLS") ? "true" : "false"));
   W("#note that backslashes (\\) are an escape character and must be escaped themselves");
-  W("Cleartext-Backend-Target=" + backend + " #example of adding a cleartext connection");
-  W("#Cleartext-Backend-Target=127.1.0.1:4023 #example of adding another cleartext connection");
-  W("#Encrypted-Backend-Target=127.1.1.1:4024 #example of adding an encrypted connection");
-  W("#Ingest-Cache-Path=\"C:\\\\ProgramData\\\\gravwell\\\\windows\\\\windows.cache\"");
-  W("#Max-Ingest-Cache=1024 #Number of MB to store, localcache will only store 1GB before stopping.  This is a safety net");
-  W("Log-Level=" + logLevel);
-  W("Max-Files-Watched=64");
+  each("Cleartext-Backend-Target", c.cleartext, "");
+  each("Encrypted-Backend-Target", c.encrypted, "");
+  if (on("cache")) {
+    W("Ingest-Cache-Path=" + BT + c.configDir + "windows.cache" + BT);
+    W("Max-Ingest-Cache=" + c.maxCache + " #Number of MB to store");
+  } else {
+    W("#Ingest-Cache-Path=\"C:\\\\ProgramData\\\\gravwell\\\\windows\\\\windows.cache\"");
+    W("#Max-Ingest-Cache=1024 #Number of MB to store");
+  }
+  W("Log-Level=" + c.logLevel);
+  W("Max-Files-Watched=" + c.maxFiles);
   W();
   W("############# Windows Event Log channels #############");
-  W("[EventChannel \"system\"]");
-  W("\tTag-Name=windows");
-  W("\tChannel=System");
-  W();
-  W("[EventChannel \"application\"]");
-  W("\tTag-Name=windows");
-  W("\tChannel=Application");
-  W();
-  W("[EventChannel \"security\"]");
-  W("\tTag-Name=windows");
-  W("\tChannel=Security");
-  W();
-  W("[EventChannel \"setup\"]");
-  W("\tTag-Name=windows");
-  W("\tChannel=Setup");
-  W();
-  if (enableForwarded == "Checked") {
-    W("[EventChannel \"forwarded events\"]");
-    W("\tTag-Name=windows");
-    W("\tChannel=\"ForwardedEvents\"");
-    W();
-  }
-  if (enableSysmon == "Checked") {
-    W("[EventChannel \"sysmon\"]");
-    W("\tTag-Name=sysmon");
-    W("\tChannel=\"Microsoft-Windows-Sysmon/Operational\"");
-    W();
-  }
+  if (on("system")) { channel("system", c.systemTag, "System"); }
+  if (on("application")) { channel("application", c.applicationTag, "Application"); }
+  if (on("security")) { channel("security", c.securityTag, "Security"); }
+  if (on("setup")) { channel("setup", c.setupTag, "Setup"); }
+  if (on("forwarded")) { channel("forwarded events", c.forwardedTag, "ForwardedEvents"); }
+  if (on("sysmon")) { channel("sysmon", c.sysmonTag, "Microsoft-Windows-Sysmon/Operational"); }
   W("############# File followers #############");
-  if (enableFollower == "Checked") {
+  if (on("follower")) {
     W("[Follower \"installer\"]");
-    W("\tBase-Directory = " + BT + watchedDir + BT);
-    W("\tFile-Filter=" + BT + fileFilter + BT);
-    W("\tTag-Name=" + BT + tagName + BT);
-    W("\tAssume-Local-Timezone=true");
+    W("\tBase-Directory = " + BT + c.watchedDir + BT);
+    W("\tFile-Filter=" + BT + c.fileFilter + BT);
+    W("\tTag-Name=" + BT + c.fileTag + BT);
+    W("\tAssume-Local-Timezone=" + (on("localTZ") ? "true" : "false"));
     W();
   } else {
     W("#[Follower \"cbs\"]");
@@ -78,6 +83,17 @@ function CreateConfigFile() {
   }
   W("############# ETW (Event Tracing for Windows) sessions #############");
   W("# ETW events are rendered as JSON.  Each section is one real-time ETW session.");
+  if (on("etw")) {
+    W("[ETW \"installer\"]");
+    W("\tTag-Name=" + c.etwTag);
+    each("\tProvider", c.etwProviders, "\"");
+    W("\tLevel=" + c.etwLevel);
+    each("\tMatch-Any-Keyword", c.etwKeywords, "");
+    if (c.etwEventIDs != "") {
+      W("\tEvent-ID=" + c.etwEventIDs);
+    }
+    W();
+  }
   W("#[ETW \"process\"]");
   W("#\tTag-Name=etw");
   W("#\tProvider=Microsoft-Windows-Kernel-Process");
@@ -97,7 +113,7 @@ function CreateConfigFile() {
   W("#\tMatch-Any-Keyword=KERNEL_THREATINT_KEYWORD_WRITEVM_REMOTE");
 
   var fso = new ActiveXObject("Scripting.FileSystemObject");
-  var f = fso.CreateTextFile(configDir + "windows.cfg", true);
+  var f = fso.CreateTextFile(c.configDir + "windows.cfg", true);
   for (var i = 0; i < lines.length; i++) {
     f.WriteLine(lines[i]);
   }

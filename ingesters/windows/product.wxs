@@ -84,15 +84,41 @@
     <!-- Configuration properties -->
     <Property Id="CONFIGFILE" Secure="yes" Value="0" />
     <Property Id="PURGE" Secure="yes" Value="0" />
+    <!-- Configuration dialog values; a CheckBox property is "Checked" when set, pass PROPERTY="" to clear it -->
     <Property Id="CONFIG_INGEST_SECRET" Secure="yes" Value="IngestSecrets" />
     <Property Id="CONFIG_CLEARTEXT_BACKEND_TARGET" Secure="yes" Value="127.0.1.1:4023" />
+    <Property Id="CONFIG_ENCRYPTED_BACKEND_TARGET" Secure="yes" />
+    <Property Id="CONFIG_INSECURE_SKIP_TLS_VERIFY" Secure="yes" />
+    <Property Id="CONFIG_CONNECTION_TIMEOUT" Secure="yes" Value="0" />
     <Property Id="CONFIG_LOG_LEVEL" Secure="yes" Value="INFO" />
-    <Property Id="CONFIG_ENABLE_SYSMON" Secure="yes" />
+    <Property Id="CONFIG_ENABLE_CACHE" Secure="yes" />
+    <Property Id="CONFIG_MAX_INGEST_CACHE" Secure="yes" Value="1024" />
+    <Property Id="CONFIG_ENABLE_SYSTEM" Secure="yes" Value="Checked" />
+    <Property Id="CONFIG_SYSTEM_TAG_NAME" Secure="yes" Value="windows" />
+    <Property Id="CONFIG_ENABLE_APPLICATION" Secure="yes" Value="Checked" />
+    <Property Id="CONFIG_APPLICATION_TAG_NAME" Secure="yes" Value="windows" />
+    <Property Id="CONFIG_ENABLE_SECURITY" Secure="yes" Value="Checked" />
+    <Property Id="CONFIG_SECURITY_TAG_NAME" Secure="yes" Value="windows" />
+    <Property Id="CONFIG_ENABLE_SETUP" Secure="yes" Value="Checked" />
+    <Property Id="CONFIG_SETUP_TAG_NAME" Secure="yes" Value="windows" />
     <Property Id="CONFIG_ENABLE_FORWARDED" Secure="yes" />
+    <Property Id="CONFIG_FORWARDED_TAG_NAME" Secure="yes" Value="windows" />
+    <Property Id="CONFIG_ENABLE_SYSMON" Secure="yes" />
+    <Property Id="CONFIG_SYSMON_TAG_NAME" Secure="yes" Value="sysmon" />
     <Property Id="CONFIG_ENABLE_FOLLOWER" Secure="yes" />
     <Property Id="CONFIG_WATCHED_DIRECTORY" Secure="yes" Value="C:\\a dir with logs\\" />
     <Property Id="CONFIG_FILE_FILTER" Secure="yes" Value="*.log" />
     <Property Id="CONFIG_TAG_NAME" Secure="yes" Value="windows_logs" />
+    <Property Id="CONFIG_ASSUME_LOCAL_TIMEZONE" Secure="yes" Value="Checked" />
+    <Property Id="CONFIG_MAX_FILES_WATCHED" Secure="yes" Value="64" />
+    <Property Id="CONFIG_ENABLE_ETW" Secure="yes" />
+    <Property Id="CONFIG_ETW_PROVIDERS" Secure="yes" Value="Microsoft-Windows-Kernel-Process" />
+    <Property Id="CONFIG_ETW_TAG_NAME" Secure="yes" Value="etw" />
+    <Property Id="CONFIG_ETW_LEVEL" Secure="yes" Value="information" />
+    <Property Id="CONFIG_ETW_KEYWORDS" Secure="yes" Value="0x10" />
+    <Property Id="CONFIG_ETW_EVENT_IDS" Secure="yes" />
+    <!-- the ETW provider picker adds temporary rows to this table -->
+    <EnsureTable Id="ListBox" />
 
     <!-- Existing unified config -->
     <Property Id="EXISTING_CONFIGCFG_PATH" Secure="yes">
@@ -146,8 +172,14 @@
     <Binary Id="createConfigFile.js" SourceFile="createConfigFile.js" />
     <!-- HideTarget keeps the ingest secret out of the install log -->
     <CustomAction Id="GenerateConfigCfg" JScriptCall="CreateConfigFile" BinaryKey="createConfigFile.js" Return="check" Execute="deferred" Impersonate="no" HideTarget="yes" />
-    <!-- Secret must be last since it can potentially include the separator (illegal for other values) -->
-    <CustomAction Property="GenerateConfigCfg" Id="GenerateConfigCfgValues" Value="[CONFIGDIR]|[CONFIG_LOG_LEVEL]|[CONFIG_CLEARTEXT_BACKEND_TARGET]|[CONFIG_ENABLE_SYSMON]|[CONFIG_ENABLE_FORWARDED]|[CONFIG_ENABLE_FOLLOWER]|[CONFIG_TAG_NAME]|[CONFIG_FILE_FILTER]|[CONFIG_WATCHED_DIRECTORY]|[CONFIG_INGEST_SECRET]" />
+    <!-- Field order must match FIELDS in createConfigFile.js.  The secret must be last since it can include
+         the separator.  Split in parts to keep each CustomAction Target under 255 characters (ICE03). -->
+    <CustomAction Property="CFGDATA1" Id="GenerateConfigCfgValues1" Value="[CONFIGDIR]|[CONFIG_LOG_LEVEL]|[CONFIG_CLEARTEXT_BACKEND_TARGET]|[CONFIG_ENCRYPTED_BACKEND_TARGET]|[CONFIG_INSECURE_SKIP_TLS_VERIFY]|[CONFIG_CONNECTION_TIMEOUT]|[CONFIG_ENABLE_CACHE]|[CONFIG_MAX_INGEST_CACHE]|[CONFIG_MAX_FILES_WATCHED]" />
+    <CustomAction Property="CFGDATA2" Id="GenerateConfigCfgValues2" Value="[CONFIG_ENABLE_SYSTEM]|[CONFIG_SYSTEM_TAG_NAME]|[CONFIG_ENABLE_APPLICATION]|[CONFIG_APPLICATION_TAG_NAME]|[CONFIG_ENABLE_SECURITY]|[CONFIG_SECURITY_TAG_NAME]" />
+    <CustomAction Property="CFGDATA3" Id="GenerateConfigCfgValues3" Value="[CONFIG_ENABLE_SETUP]|[CONFIG_SETUP_TAG_NAME]|[CONFIG_ENABLE_FORWARDED]|[CONFIG_FORWARDED_TAG_NAME]|[CONFIG_ENABLE_SYSMON]|[CONFIG_SYSMON_TAG_NAME]" />
+    <CustomAction Property="CFGDATA4" Id="GenerateConfigCfgValues4" Value="[CONFIG_ENABLE_FOLLOWER]|[CONFIG_WATCHED_DIRECTORY]|[CONFIG_FILE_FILTER]|[CONFIG_TAG_NAME]|[CONFIG_ASSUME_LOCAL_TIMEZONE]" />
+    <CustomAction Property="CFGDATA5" Id="GenerateConfigCfgValues5" Value="[CONFIG_ENABLE_ETW]|[CONFIG_ETW_PROVIDERS]|[CONFIG_ETW_TAG_NAME]|[CONFIG_ETW_LEVEL]|[CONFIG_ETW_KEYWORDS]|[CONFIG_ETW_EVENT_IDS]" />
+    <CustomAction Property="GenerateConfigCfg" Id="GenerateConfigCfgValues" Value="[CFGDATA1]|[CFGDATA2]|[CFGDATA3]|[CFGDATA4]|[CFGDATA5]|[CONFIG_INGEST_SECRET]" />
 
 <?ifdef ELAM_DRIVER?>
     <!-- Register the ELAM certificate info and mark the service as antimalware PPL -->
@@ -161,9 +193,12 @@
     <Property Id="UninstallQuestion_Message" Value="!(loc.UninstallQuestion_Message)" />
     <Property Id="UninstallQuestion_Title" Value="!(loc.UninstallQuestion_Title)" />
     <CustomAction Id="QueryPurgeProgramData" JScriptCall="QueryPurgeProgramData" BinaryKey="customActions.js" Return="check" Execute="immediate" />
-    <CustomAction Id="Validate_CONFIG_INGEST_SECRET" JScriptCall="Validate_CONFIG_INGEST_SECRET" BinaryKey="customActions.js" />
-    <CustomAction Id="Validate_CONFIG_CLEARTEXT_BACKEND_TARGET" JScriptCall="Validate_CONFIG_CLEARTEXT_BACKEND_TARGET" BinaryKey="customActions.js" />
-    <CustomAction Id="Validate_CONFIG_WATCHER" JScriptCall="Validate_CONFIG_WATCHER" BinaryKey="customActions.js" />
+    <CustomAction Id="Validate_CONNECTION" JScriptCall="Validate_CONNECTION" BinaryKey="customActions.js" />
+    <CustomAction Id="Validate_EVENTS" JScriptCall="Validate_EVENTS" BinaryKey="customActions.js" />
+    <CustomAction Id="Validate_FILES" JScriptCall="Validate_FILES" BinaryKey="customActions.js" />
+    <CustomAction Id="Validate_ETW" JScriptCall="Validate_ETW" BinaryKey="customActions.js" />
+    <CustomAction Id="List_ETW_PROVIDERS" JScriptCall="List_ETW_PROVIDERS" BinaryKey="customActions.js" />
+    <CustomAction Id="Add_ETW_PROVIDER" JScriptCall="Add_ETW_PROVIDER" BinaryKey="customActions.js" />
     <CustomAction Id="Select_WATCHED_DIRECTORY" JScriptCall="Select_WATCHED_DIRECTORY" BinaryKey="customActions.js" />
 
     <InstallExecuteSequence>
@@ -171,7 +206,12 @@
       <!-- before any config with a secret is written -->
       <Custom Action="SecureProgramData" After="InstallFiles">NOT REMOVE</Custom>
       <Custom Action="MigrateLegacyConfig" After="SecureProgramData">NOT Installed AND NOT REMOVE AND NOT EXISTING_CONFIGCFG_PATH AND (EXISTING_LEGACY_EVENTS_CFG OR EXISTING_LEGACY_FILEFOLLOW_CFG)</Custom>
-      <Custom Action="GenerateConfigCfgValues" After="MigrateLegacyConfig" />
+      <Custom Action="GenerateConfigCfgValues1" After="MigrateLegacyConfig" />
+      <Custom Action="GenerateConfigCfgValues2" After="GenerateConfigCfgValues1" />
+      <Custom Action="GenerateConfigCfgValues3" After="GenerateConfigCfgValues2" />
+      <Custom Action="GenerateConfigCfgValues4" After="GenerateConfigCfgValues3" />
+      <Custom Action="GenerateConfigCfgValues5" After="GenerateConfigCfgValues4" />
+      <Custom Action="GenerateConfigCfgValues" After="GenerateConfigCfgValues5" />
       <Custom Action="GenerateConfigCfg" After="GenerateConfigCfgValues">NOT Installed AND NOT REMOVE AND HAVE_CONFIG = 0 AND CONFIGFILE = 0</Custom>
       <Custom Action="CopyConfig" After="GenerateConfigCfg">NOT Installed AND NOT REMOVE AND NOT CONFIGFILE = 0</Custom>
 <?ifdef ELAM_DRIVER?>

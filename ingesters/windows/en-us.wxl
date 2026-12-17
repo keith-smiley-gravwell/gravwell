@@ -8,41 +8,49 @@
   <String Id="Service_Name" Overridable="yes">GravwellWindows</String>
   <String Id="Service_DisplayName" Overridable="yes">Gravwell Windows Ingester</String>
   <String Id="Service_Description" Overridable="yes">Gravwell ingester for Windows Event Logs, files and ETW</String>
-  <String Id="ConfigurationDlg_Header" Overridable="yes">Configuration</String>
-  <String Id="ConfigurationDlg_Description" Overridable="yes">Update values for default configuration</String>
+  <String Id="ConfigurationDlg_Header" Overridable="yes">Connection</String>
+  <String Id="ConfigurationDlg_Description" Overridable="yes">Where to send data and how the ingester logs</String>
   <String Id="ConfigurationDlg_Title" Overridable="yes">[ProductName] Configuration</String>
-  <String Id="ConfigurationDlg_IncludeSysmon" Overridable="yes">Include Sysmon:</String>
-  <String Id="ConfigurationDlg_IncludeForwarded" Overridable="yes">Include Forwarded Events:</String>
-  <String Id="ConfigurationDlg_EnableFollower" Overridable="yes">Follow files in a directory:</String>
   <String Id="ConfigurationDlg_IngestSecretLabel" Overridable="yes">Ingest secret:</String>
-  <String Id="ConfigurationDlg_CleartextBackendTarget" Overridable="yes">Cleartext TCP Target:</String>
-  <String Id="ConfigurationDlg_WatchedDirectoryLabel" Overridable="yes">Watched directory:</String>
-  <String Id="ConfigurationDlg_TagNameLabel" Overridable="yes">File tag name:</String>
-  <String Id="ConfigurationDlg_FileFilterLabel" Overridable="yes">File Filter:</String>
+  <String Id="ConfigurationDlg_CleartextBackendTarget" Overridable="yes">Cleartext TCP targets:</String>
+  <String Id="ConfigurationDlg_EncryptedBackendTarget" Overridable="yes">Encrypted TLS targets:</String>
+  <String Id="ConfigurationDlg_TargetsHint" Overridable="yes">host:port, separate multiple targets with commas</String>
+  <String Id="ConfigurationDlg_SkipTLSVerify" Overridable="yes">Skip TLS certificate verification (self-signed indexers)</String>
+  <String Id="ConfigurationDlg_ConnectionTimeout" Overridable="yes">Connection timeout:</String>
+  <String Id="ConfigurationDlg_EnableCache" Overridable="yes">Local cache, max MB:</String>
   <String Id="ConfigurationDlg_LogLevel_OFF" Overridable="yes">Off</String>
+  <String Id="ConfigurationDlg_LogLevel_DEBUG" Overridable="yes">Debug</String>
   <String Id="ConfigurationDlg_LogLevel_INFO" Overridable="yes">Information</String>
   <String Id="ConfigurationDlg_LogLevel_WARN" Overridable="yes">Warning</String>
   <String Id="ConfigurationDlg_LogLevel_ERROR" Overridable="yes">Error</String>
   <String Id="ConfigurationDlg_LogLevel" Overridable="yes">Internal log level:</String>
+  <String Id="ConfigBrowse" Overridable="yes">Browse</String>
+  <String Id="EventSourcesDlg_Header" Overridable="yes">Windows Event Sources</String>
+  <String Id="EventSourcesDlg_Description" Overridable="yes">Event log channels to collect and how to tag them</String>
+  <String Id="EventSourcesDlg_Channels" Overridable="yes">Event log channels:</String>
+  <String Id="EventSourcesDlg_TagName" Overridable="yes">Tag name:</String>
+  <String Id="FileSourcesDlg_Header" Overridable="yes">File Follower Sources</String>
+  <String Id="FileSourcesDlg_Description" Overridable="yes">Log files to follow as they are written</String>
+  <String Id="FileSourcesDlg_EnableFollower" Overridable="yes">Follow files in a directory</String>
+  <String Id="FileSourcesDlg_WatchedDirectory" Overridable="yes">Watched directory:</String>
+  <String Id="FileSourcesDlg_FileFilter" Overridable="yes">File filter:</String>
+  <String Id="FileSourcesDlg_FileTag" Overridable="yes">File tag name:</String>
+  <String Id="FileSourcesDlg_AssumeLocalTimezone" Overridable="yes">Assume local timezone</String>
+  <String Id="FileSourcesDlg_MaxFilesWatched" Overridable="yes">Max open files:</String>
+  <String Id="ETWSourcesDlg_Header" Overridable="yes">ETW Sources</String>
+  <String Id="ETWSourcesDlg_Description" Overridable="yes">Event Tracing for Windows providers, events are ingested as JSON</String>
+  <String Id="ETWSourcesDlg_Enable" Overridable="yes">Collect ETW events</String>
+  <String Id="ETWSourcesDlg_Providers" Overridable="yes">Providers:</String>
+  <String Id="ETWSourcesDlg_ProvidersHint" Overridable="yes">Names or GUIDs, separated by commas</String>
+  <String Id="ETWSourcesDlg_Tag" Overridable="yes">ETW tag name:</String>
+  <String Id="ETWSourcesDlg_Level" Overridable="yes">Level:</String>
+  <String Id="ETWSourcesDlg_Keywords" Overridable="yes">Match any keyword:</String>
+  <String Id="ETWSourcesDlg_KeywordsHint" Overridable="yes">Masks such as 0x10, names only with one provider</String>
+  <String Id="ETWSourcesDlg_EventIDs" Overridable="yes">Event IDs:</String>
+  <String Id="ETWSourcesDlg_EventIDsHint" Overridable="yes">Empty for all, or such as 1, 5-9</String>
+  <String Id="ETWProviderBrowseDlg_Title" Overridable="yes">ETW providers</String>
+  <String Id="ETWProviderBrowseDlg_Hint" Overridable="yes">Providers registered on this computer:</String>
   <String Id="UninstallQuestion_Title" Overridable="yes">Remove configuration data?</String>
   <String Id="UninstallQuestion_Message" Overridable="yes">Remove stored configuration properties?</String>
-  <String Id="InvalidIngestSecretDialog_Title" Overridable="yes">Invalid value of Ingest Secret</String>
-  <String Id="InvalidIngestSecretDialog_Message" Overridable="yes">
-Value of Ingest Secret:
-• Must contain at least one non-whitespace character
-• Cannot contain any of following characters:
-  ` &quot; '
-  </String>
-  <String Id="InvalidCleartextBackendTargetDialog_Title" Overridable="yes">Invalid value of Cleartext Backend Target</String>
-  <String Id="InvalidCleartextBackendTargetDialog_Message" Overridable="yes">
-Value of Cleartext Backend Target must be one of:
-• Qualified domain name with optional port number
-• IP address with optional port number
-  </String>
-  <String Id="InvalidWatchedDirectoryDialog_Title" Overridable="yes">Invalid or missing Watched Directory and/or tag name</String>
-  <String Id="InvalidWatchedDirectoryDialog_Message" Overridable="yes">
-Watched Directory must be an existing valid folder.
-Tag name must be a valid non-empty tag name.
-File Filter must be a valid glob pattern, use * to match all files.
-  </String>
+  <String Id="InvalidConfigDialog_Title" Overridable="yes">Invalid configuration value</String>
 </WixLocalization>
