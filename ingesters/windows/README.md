@@ -138,6 +138,16 @@ After the x64 and arm64 MSIs are uploaded to `update.gravwell.io`, run the
 **submit** to open a pull request against `microsoft/winget-pkgs`; this needs
 a `WINGET_TOKEN` secret, a GitHub token with `public_repo` scope.
 
+To test a winget install of the MSIs from `build.bat` before uploading them, run
+[winget-local-test.ps1](winget-local-test.ps1) from an elevated PowerShell in
+this directory. It serves the MSIs on `http://localhost:8731`, generates and
+validates manifests for them, enables winget's `LocalManifestFiles` setting,
+and runs `winget install --manifest`. `-Override "/qn CONFIG_..."` passes
+installer settings, `-Uninstall` also tests removal, `-Arch x64` or `-Arch arm64` tests one
+architecture only, and `-Url`/`-Arm64Url`
+test MSIs that are already uploaded. It turns `LocalManifestFiles` back off
+afterwards if it was off before.
+
 A silent winget install writes the default config, so pass the real settings:
 
 ```bat

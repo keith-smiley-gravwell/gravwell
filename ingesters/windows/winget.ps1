@@ -1,11 +1,13 @@
 # Generate winget manifests for the Gravwell Windows ingester MSI.
-#   .\winget.ps1 -Version 5.10.3 [-Url <x64 msi url>] [-Arm64Url <arm64 msi url>] [-OutDir manifests]
+#   .\winget.ps1 -Version 5.10.3 [-Url <x64 msi url>] [-Arm64Url <arm64 msi url>] [-Arch x64,arm64] [-OutDir manifests]
 # Both MSIs are downloaded so the hashes match what winget users will get.
+# -Arch limits the manifest to those architectures; http://localhost URLs are only for winget-local-test.ps1.
 # Windows only: the ProductCode is read from the MSI through the Windows Installer COM API.
 param(
 	[Parameter(Mandatory = $true)][string]$Version,
 	[string]$Url = "https://update.gravwell.io/archive/$Version/installers/gravwell_windows_$Version.msi",
 	[string]$Arm64Url = "https://update.gravwell.io/archive/$Version/installers/gravwell_windows_$($Version)_arm64.msi",
+	[ValidateSet('x64', 'arm64')][string[]]$Arch = @('x64', 'arm64'),
 	[string]$OutDir = "manifests"
 )
 $ErrorActionPreference = 'Stop'
@@ -16,30 +18,35 @@ $upgradeCode = '{8BACA3CE-76C4-48CA-B4E3-B129A0BCFCB7}' # must match product.wxs
 
 function Get-MsiProperty($path, $name) {
 	$wi = New-Object -ComObject WindowsInstaller.Installer
-	$db = $wi.GetType().InvokeMember('OpenDatabase', 'InvokeMethod', $null, $wi, @($path, 0))
+	$db = $wi.GetType().InvokeMember('OpenDatabase', 'InvokeMethod', $null, $wi, [object[]]@([string]$path, [int]0)) # unwrap PSObjects or COM says DISP_E_TYPEMISMATCH
 	$view = $db.GetType().InvokeMember('OpenView', 'InvokeMethod', $null, $db, @("SELECT Value FROM Property WHERE Property='$name'"))
 	$view.GetType().InvokeMember('Execute', 'InvokeMethod', $null, $view, $null) | Out-Null
 	$rec = $view.GetType().InvokeMember('Fetch', 'InvokeMethod', $null, $view, $null)
 	if ($null -eq $rec) { throw "MSI has no $name property" }
 	$val = $rec.GetType().InvokeMember('StringData', 'GetProperty', $null, $rec, 1)
 	$view.GetType().InvokeMember('Close', 'InvokeMethod', $null, $view, $null) | Out-Null
+	# the database keeps the MSI locked until its COM objects are released
+	foreach ($o in $rec, $view, $db, $wi) { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($o) }
 	return $val
 }
 
-$installers = foreach ($arch in @(@('x64', $Url), @('arm64', $Arm64Url))) {
-	$u = $arch[1]
-	if (-not $u.StartsWith('https://')) { throw "installer URL must be https: $u" }
-	$msi = Join-Path ([IO.Path]::GetTempPath()) "gravwell_windows_$($Version)_$($arch[0]).msi"
-	Invoke-WebRequest -Uri $u -OutFile $msi -UseBasicParsing
+$installers = foreach ($inst in @(@('x64', $Url), @('arm64', $Arm64Url))) {
+	$u = $inst[1]
+	if ($Arch -notcontains $inst[0]) { continue }
+	if (-not $u) { throw "no URL for $($inst[0]), pass its URL or leave it out of -Arch" }
+	if (-not ($u.StartsWith('https://') -or $u -match '^http://(localhost|127\.0\.0\.1)[:/]')) { throw "installer URL must be https: $u" }
+	$msi = Join-Path ([IO.Path]::GetTempPath()) "gravwell_windows_$($Version)_$($inst[0])_$([guid]::NewGuid().ToString('N')).msi"
+	Write-Host "Downloading $($inst[0]) MSI from $u"
+	try { Invoke-WebRequest -Uri $u -OutFile $msi -UseBasicParsing } catch { throw "download of $($inst[0]) MSI from $u failed: $_" }
 	$sha = (Get-FileHash -Algorithm SHA256 $msi).Hash
 	# each build gets its own ProductCode
 	$productCode = Get-MsiProperty $msi 'ProductCode'
 	$msiVersion = Get-MsiProperty $msi 'ProductVersion'
 	# winget matches installed versions against ProductVersion
-	if ($msiVersion -ne $Version) { throw "$($arch[0]) MSI ProductVersion $msiVersion does not match -Version $Version" }
-	Remove-Item $msi
+	if ($msiVersion -ne $Version) { throw "$($inst[0]) MSI ProductVersion $msiVersion does not match -Version $Version" }
+	Remove-Item $msi -ErrorAction SilentlyContinue # a leftover lock must not fail the manifest
 @"
-- Architecture: $($arch[0])
+- Architecture: $($inst[0])
   InstallerUrl: $u
   InstallerSha256: $sha
   ProductCode: '$productCode'
@@ -47,6 +54,8 @@ $installers = foreach ($arch in @(@('x64', $Url), @('arm64', $Arm64Url))) {
   - UpgradeCode: '$upgradeCode'
 "@
 }
+
+if (-not $installers) { throw 'no installer URLs' }
 
 $dir = Join-Path $OutDir "g/Gravwell/WindowsIngester/$Version"
 New-Item -ItemType Directory -Force -Path $dir | Out-Null
