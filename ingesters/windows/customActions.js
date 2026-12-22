@@ -1,6 +1,6 @@
 // Immediate installer custom actions.  In-process script because these
 // must read and set installer properties, which only in-process script can do.
-// Each returns 1 (msiDoActionStatusSuccess); results are passed back in properties.
+// Each returns 1 (msiDoActionStatusSuccess) unless the install must stop; results are passed back in properties.
 
 function trim(s) {
   return String(s).replace(/^\s+|\s+$/g, "");
@@ -20,6 +20,29 @@ function checked(name) {
 // CONFIG_ERROR is shown by InvalidConfigDialog; empty means the page is valid
 function result(msg) {
   Session.Property("CONFIG_ERROR") = msg;
+  return 1;
+}
+
+// The CONFIG_ properties belong to the dialogs.  One that differs from its authored
+// default before they run came from the command line: fail and point at CONFIGFILE.
+function RejectConfigProperties() {
+  var defaults = {}, rec;
+  var view = Session.Database.OpenView("SELECT `Property`, `Value` FROM `Property`");
+  view.Execute();
+  while ((rec = view.Fetch()) != null) {
+    defaults[rec.StringData(1)] = rec.StringData(2);
+  }
+  view.Close();
+  // lists every Secure property, including those with no default
+  var names = defaults["SecureCustomProperties"].split(";");
+  for (var i = 0; i < names.length; i++) {
+    if (/^CONFIG_/.test(names[i]) && Session.Property(names[i]) != (defaults[names[i]] || "")) {
+      var msg = Session.Installer.CreateRecord(1);
+      msg.StringData(0) = names[i] + " cannot be set on the command line. Put the settings in a config file and pass CONFIGFILE=<absolute path>.";
+      Session.Message(0x01000000, msg); // msiMessageTypeError
+      return 3; // msiDoActionStatusFailure
+    }
+  }
   return 1;
 }
 

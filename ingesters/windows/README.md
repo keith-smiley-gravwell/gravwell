@@ -142,46 +142,25 @@ To test a winget install of the MSIs from `build.bat` before uploading them, run
 [winget-local-test.ps1](winget-local-test.ps1) from an elevated PowerShell in
 this directory. It serves the MSIs on `http://localhost:8731`, generates and
 validates manifests for them, enables winget's `LocalManifestFiles` setting,
-and runs `winget install --manifest`. `-Override "/qn CONFIG_..."` passes
-installer settings, `-Uninstall` also tests removal, `-Arch x64` or `-Arch arm64` tests one
-architecture only, and `-Url`/`-Arm64Url`
-test MSIs that are already uploaded. It turns `LocalManifestFiles` back off
-afterwards if it was off before.
+and runs `winget install --manifest`. `-Config my.cfg` installs with that
+config file, `-Uninstall` also tests removal, `-Arch x64` or `-Arch arm64` tests
+one architecture only, and `-Url`/`-Arm64Url` test MSIs that are already
+uploaded. It turns `LocalManifestFiles` back off afterwards if it was off before.
 
-A silent winget install writes the default config, so pass the real settings:
+A silent winget install writes the default config, so pass your own `windows.cfg`
+(an absolute path):
 
 ```bat
-winget install Gravwell.WindowsIngester --override "/qn CONFIG_INGEST_SECRET=<secret> CONFIG_CLEARTEXT_BACKEND_TARGET=<indexer>:4023"
+winget install Gravwell.WindowsIngester --override "/qn CONFIGFILE=C:\path\to\windows.cfg"
 ```
 
-The installer's configuration pages set these properties, which can also
-be passed to `msiexec`. Checkboxes are on when set to `Checked` and off when set
-to `""`. They only apply to a new install with no existing or legacy config.
-
-| Property | Default | `windows.cfg` setting |
-|---|---|---|
-| `CONFIG_INGEST_SECRET` | `IngestSecrets` | `Ingest-Secret` |
-| `CONFIG_CLEARTEXT_BACKEND_TARGET` | `127.0.1.1:4023` | `Cleartext-Backend-Target`, comma separated |
-| `CONFIG_ENCRYPTED_BACKEND_TARGET` | | `Encrypted-Backend-Target`, comma separated |
-| `CONFIG_INSECURE_SKIP_TLS_VERIFY` | off | `Insecure-Skip-TLS-Verify` |
-| `CONFIG_CONNECTION_TIMEOUT` | `0` | `Connection-Timeout` |
-| `CONFIG_LOG_LEVEL` | `INFO` | `Log-Level` |
-| `CONFIG_ENABLE_CACHE`, `CONFIG_MAX_INGEST_CACHE` | off, `1024` | `Ingest-Cache-Path`, `Max-Ingest-Cache` |
-| `CONFIG_ENABLE_<CHANNEL>` for `SYSTEM`, `APPLICATION`, `SECURITY`, `SETUP` | on | `[EventChannel]` for that channel |
-| `CONFIG_ENABLE_FORWARDED`, `CONFIG_ENABLE_SYSMON` | off | `[EventChannel "forwarded events"]`, `[EventChannel "sysmon"]` |
-| `CONFIG_<CHANNEL>_TAG_NAME` for each channel above | `windows`, Sysmon `sysmon` | that channel's `Tag-Name` |
-| `CONFIG_ENABLE_ETW` | off | `[ETW "installer"]` |
-| `CONFIG_ETW_PROVIDERS` | `Microsoft-Windows-Kernel-Process` | its `Provider`, comma separated |
-| `CONFIG_ETW_TAG_NAME`, `CONFIG_ETW_LEVEL` | `etw`, `information` | its `Tag-Name`, `Level` |
-| `CONFIG_ETW_KEYWORDS` | `0x10` | its `Match-Any-Keyword`, comma separated |
-| `CONFIG_ETW_EVENT_IDS` | | its `Event-ID` |
-| `CONFIG_ENABLE_FOLLOWER` | off | `[Follower "installer"]` |
-| `CONFIG_WATCHED_DIRECTORY`, `CONFIG_FILE_FILTER`, `CONFIG_TAG_NAME` | | its `Base-Directory`, `File-Filter`, `Tag-Name` |
-| `CONFIG_ASSUME_LOCAL_TIMEZONE` | on | its `Assume-Local-Timezone` |
-| `CONFIG_MAX_FILES_WATCHED` | `64` | `Max-Files-Watched` |
-
-Anything else (more ETW sessions, other channels, filters) goes in a file in
-`C:\ProgramData\gravwell\windows\windows.conf.d` or an edited `windows.cfg`.
+`CONFIGFILE` is the only configuration setting the installer accepts on the
+command line, through winget or `msiexec`. The installer validates the file and
+fails without changing the current config if it is not valid; the reason is in
+the installer log. The file replaces an existing `windows.cfg`, also on upgrade.
+See [windows.cfg](windows.cfg) for all settings. To change them after the
+install, edit `C:\ProgramData\gravwell\windows\windows.cfg` or add a file in
+`windows.conf.d` next to it.
 
 ## Command line
 

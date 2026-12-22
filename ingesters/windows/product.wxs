@@ -84,7 +84,7 @@
     <!-- Configuration properties -->
     <Property Id="CONFIGFILE" Secure="yes" Value="0" />
     <Property Id="PURGE" Secure="yes" Value="0" />
-    <!-- Configuration dialog values; a CheckBox property is "Checked" when set, pass PROPERTY="" to clear it -->
+    <!-- Configuration dialog values, only the dialogs may set these (see RejectConfigProperties); a CheckBox property is "Checked" when set -->
     <Property Id="CONFIG_INGEST_SECRET" Secure="yes" Value="IngestSecrets" />
     <Property Id="CONFIG_CLEARTEXT_BACKEND_TARGET" Secure="yes" Value="127.0.1.1:4023" />
     <Property Id="CONFIG_ENCRYPTED_BACKEND_TARGET" Secure="yes" />
@@ -163,6 +163,9 @@
     <SetProperty Id="MigrateLegacyConfig" Value="&quot;[#file_gravwell_windows.exe]&quot; -migrate-config" After="CostFinalize" />
     <CustomAction Id="MigrateLegacyConfig" BinaryKey="WixCA" DllEntry="WixQuietExec" Execute="deferred" Return="check" Impersonate="no" />
 
+    <!-- a bad CONFIGFILE fails the install before anything in ProgramData changes -->
+    <SetProperty Id="ValidateConfigFile" Value="&quot;[#file_gravwell_windows.exe]&quot; -validate -config-file-override &quot;[CONFIGFILE]&quot;" After="CostFinalize" />
+    <CustomAction Id="ValidateConfigFile" BinaryKey="WixCA" DllEntry="WixQuietExec" Execute="deferred" Return="check" Impersonate="no" />
     <SetProperty Id="CopyConfig" Value="&quot;[SystemFolder]cmd.exe&quot; /c echo f | xcopy &quot;[CONFIGFILE]&quot; &quot;[CONFIGDIR]windows.cfg&quot; /Y /Q /R" After="CostFinalize" />
     <CustomAction Id="CopyConfig" BinaryKey="WixCA" DllEntry="WixQuietExec" Execute="deferred" Return="check" Impersonate="no" />
     <SetProperty Id="PurgeConfig" Value="&quot;[SystemFolder]cmd.exe&quot; /c rmdir /S /Q &quot;[CONFIGDIR]&quot;" After="CostFinalize" />
@@ -193,6 +196,7 @@
     <Property Id="UninstallQuestion_Message" Value="!(loc.UninstallQuestion_Message)" />
     <Property Id="UninstallQuestion_Title" Value="!(loc.UninstallQuestion_Title)" />
     <CustomAction Id="QueryPurgeProgramData" JScriptCall="QueryPurgeProgramData" BinaryKey="customActions.js" Return="check" Execute="immediate" />
+    <CustomAction Id="RejectConfigProperties" JScriptCall="RejectConfigProperties" BinaryKey="customActions.js" Return="check" Execute="immediate" />
     <CustomAction Id="Validate_CONNECTION" JScriptCall="Validate_CONNECTION" BinaryKey="customActions.js" />
     <CustomAction Id="Validate_EVENTS" JScriptCall="Validate_EVENTS" BinaryKey="customActions.js" />
     <CustomAction Id="Validate_FILES" JScriptCall="Validate_FILES" BinaryKey="customActions.js" />
@@ -201,10 +205,17 @@
     <CustomAction Id="Add_ETW_PROVIDER" JScriptCall="Add_ETW_PROVIDER" BinaryKey="customActions.js" />
     <CustomAction Id="Select_WATCHED_DIRECTORY" JScriptCall="Select_WATCHED_DIRECTORY" BinaryKey="customActions.js" />
 
+    <InstallUISequence>
+      <Custom Action="RejectConfigProperties" Before="AppSearch">NOT Installed</Custom>
+    </InstallUISequence>
+
     <InstallExecuteSequence>
+      <!-- with full UI (5) the check ran before the dialogs, which may have changed the values since -->
+      <Custom Action="RejectConfigProperties" Before="AppSearch">NOT Installed AND NOT UILevel = 5</Custom>
+      <Custom Action="ValidateConfigFile" After="InstallFiles">NOT Installed AND NOT REMOVE AND NOT CONFIGFILE = 0</Custom>
       <!-- the service must not start before its configuration exists -->
       <!-- before any config with a secret is written -->
-      <Custom Action="SecureProgramData" After="InstallFiles">NOT REMOVE</Custom>
+      <Custom Action="SecureProgramData" After="ValidateConfigFile">NOT REMOVE</Custom>
       <Custom Action="MigrateLegacyConfig" After="SecureProgramData">NOT Installed AND NOT REMOVE AND NOT EXISTING_CONFIGCFG_PATH AND (EXISTING_LEGACY_EVENTS_CFG OR EXISTING_LEGACY_FILEFOLLOW_CFG)</Custom>
       <Custom Action="GenerateConfigCfgValues1" After="MigrateLegacyConfig" />
       <Custom Action="GenerateConfigCfgValues2" After="GenerateConfigCfgValues1" />

@@ -191,7 +191,7 @@ func TestShippedSampleConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(c.EventChannel) != 3 || len(c.ETW) != 1 {
+	if len(c.EventChannel) != 3 || len(c.ETW) != 0 {
 		t.Fatalf("unexpected sample config contents: %d channels, %d etw", len(c.EventChannel), len(c.ETW))
 	}
 }

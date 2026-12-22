@@ -1,5 +1,5 @@
 # Test a winget install of locally built MSIs before they are published.
-#   .\winget-local-test.ps1 [-Version 5.10.3] [-Arch x64|arm64] [-Override "/qn CONFIG_INGEST_SECRET=..."] [-Uninstall]
+#   .\winget-local-test.ps1 [-Version 5.10.3] [-Arch x64|arm64] [-Config my.cfg] [-Uninstall]
 # Run from an elevated PowerShell after build.bat (amd64 and/or arm64).  It:
 #   1. serves the MSIs from this directory on http://localhost:<Port>
 #   2. generates manifests for them with winget.ps1 and runs winget validate
@@ -7,12 +7,13 @@
 #   4. optionally uninstalls, then stops the server and restores the setting
 # Pass -Url/-Arm64Url to test MSIs already uploaded over https instead of local files.
 # -Arch puts only that architecture in the manifest; by default every available MSI is included.
+# -Config installs that windows.cfg, the MSI validates it first; without it the default config is written.
 param(
 	[string]$Version,
 	[string]$Url,
 	[string]$Arm64Url,
 	[ValidateSet('x64', 'arm64')][string]$Arch,
-	[string]$Override,
+	[string]$Config,
 	[switch]$Uninstall,
 	[int]$Port = 8731
 )
@@ -32,6 +33,10 @@ if (-not $Version) {
 	$line = Select-String -Path build.bat -Pattern '^set VERSION=(.+)$' | Select-Object -First 1
 	if (-not $line) { throw 'pass -Version, build.bat has no VERSION' }
 	$Version = $line.Matches[0].Groups[1].Value.Trim()
+}
+
+if ($Config) {
+	$Config = (Resolve-Path $Config).Path
 }
 
 $server = $null
@@ -100,7 +105,8 @@ try {
 
 	$log = Join-Path $work 'install.log'
 	$install = @('install', '--manifest', $dir, '--accept-package-agreements', '--disable-interactivity', '--log', $log)
-	if ($Override) { $install += @('--override', $Override) } else { $install += '--silent' }
+	# CONFIGFILE makes the MSI validate and copy this file to windows.cfg instead of writing the default
+	if ($Config) { $install += @('--override', "/qn CONFIGFILE=`"$Config`"") } else { $install += '--silent' }
 	Invoke-Winget @install
 	Write-Host "Installer log: $log"
 
